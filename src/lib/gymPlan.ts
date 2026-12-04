@@ -32,7 +32,7 @@ export const GYM_CYCLE_ONE = {
     'Hip thrust · 3 × 10–12',
     'Dumbbell RDL · 3 × 10–12',
     'Seated leg press · 2 × 10–12',
-    'Hip abduction · 3 × 12–15',
+    'Seated hip abduction machine（侧臀展开）· 3 × 12–15',
     'Seated leg curl · 2 × 12–15',
     'Glute press · 2 × 10–12/side',
   ],

@@ -15,6 +15,7 @@ describe('first eight-week gym cycle', () => {
     expect(GYM_WEEKLY_ITEMS.map(item => item.id)).toEqual(['lower_a', 'lower_b', 'lower_c', 'upper_a', 'upper_b', 'pilates_a', 'cardio'])
     expect(GYM_WEEKLY_GOAL).toBe(4)
     expect(GYM_CYCLE_ONE.lowerLifts).toHaveLength(6)
+    expect(GYM_CYCLE_ONE.lowerLifts.filter(item => item.includes('hip abduction'))).toEqual(['Seated hip abduction machine（侧臀展开）· 3 × 12–15'])
     expect(GYM_CYCLE_ONE.upperLifts).toHaveLength(6)
     expect(GYM_CYCLE_ONE.upperLifts.some(item => item.startsWith('Tricep pushdown'))).toBe(true)
     expect(GYM_CYCLE_ONE.core).toHaveLength(3)
