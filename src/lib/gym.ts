@@ -57,6 +57,26 @@ export function gymAttendancePercent(attended: number, elapsed: number): number 
   return elapsed === 0 ? 0 : Math.trunc((attended / elapsed) * 100)
 }
 
+// The 12 recording months cover the full gym year, from the 5th to the 4th.
+export function gymMonthlyStats(checkIns: GymCheckIns, today = localToday()) {
+  return Array.from({ length: 12 }, (_, index) => {
+    const start = new Date(2026, 9 + index, 5)
+    const end = new Date(2026, 10 + index, 4)
+    const startDate = formatDate(start)
+    const endDate = formatDate(end)
+    const dates = Array.from({ length: differenceInCalendarDays(end, start) + 1 }, (_, day) =>
+      formatDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + day)))
+    return {
+      start: startDate,
+      end: endDate,
+      label: start.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+      dates,
+      attended: dates.filter(date => date <= today && isAttendedGymStatus(checkIns[date])).length,
+      state: today < startDate ? 'future' : today < endDate ? 'current' : 'complete',
+    }
+  })
+}
+
 export function gymYearStats(checkIns: GymCheckIns, today = localToday()) {
   const elapsed = Math.max(0, Math.min(GYM_TOTAL_DAYS,
     differenceInCalendarDays(parseLocalDate(today), parseLocalDate(GYM_START)) + 1))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { canCheckIn, GYM_TOTAL_DAYS, gymAttendancePercent, gymYearStats, isGymStatus } from '../src/lib/gym'
+import { canCheckIn, GYM_TOTAL_DAYS, gymAttendancePercent, gymMonthlyStats, gymYearStats, isGymStatus } from '../src/lib/gym'
 
 describe('gym year', () => {
   it('covers exactly one year from 5 Oct 2026 through 4 Oct 2027', () => {
@@ -54,6 +54,24 @@ describe('gym year', () => {
   it('truncates the Gym days percentage to a whole number', () => {
     expect(gymAttendancePercent(29, 67)).toBe(43)
     expect(gymAttendancePercent(0, 0)).toBe(0)
+  })
+
+  it('shows all 365 days in 12 recording months and counts visits only', () => {
+    const months = gymMonthlyStats({
+      '2026-10-05': 'full',
+      '2026-11-04': 'missed',
+      '2026-11-05': 'swimming',
+      '2026-12-10': 'shower',
+      '2027-10-04': 'muscle',
+    }, '2026-12-10')
+    expect(months).toHaveLength(12)
+    expect(months.flatMap(month => month.dates)).toHaveLength(365)
+    expect(months[0].start).toBe('2026-10-05')
+    expect(months[0].end).toBe('2026-11-04')
+    expect(months[11].end).toBe('2027-10-04')
+    expect(months.map(month => month.attended).slice(0, 3)).toEqual([1, 1, 1])
+    expect(months[11].attended).toBe(0)
+    expect(months.map(month => month.state).slice(0, 4)).toEqual(['complete', 'complete', 'current', 'future'])
   })
 })
 

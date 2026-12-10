@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { formatDate, formatDisplay, localToday, parseLocalDate } from '../lib/date'
-import { canCheckIn, GYM_END, GYM_START, gymAttendancePercent, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
+import { Check, ChevronDown, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { formatDisplay, localToday, parseLocalDate } from '../lib/date'
+import { canCheckIn, GYM_END, GYM_START, gymAttendancePercent, gymMonthlyStats, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
 import { useGymStore } from '../store/gym'
 import { refreshGymSync } from '../lib/gymSync'
 import { GymExerciseForm } from '../components/gym/GymExerciseForm'
@@ -20,18 +20,11 @@ const choices: { status: GymStatus; label: string; active: string }[] = [
 
 const statusLabel = (status: GymStatus | undefined) => choices.find(choice => choice.status === status)?.label ?? (status ? status[0].toUpperCase() + status.slice(1) : 'Not recorded')
 const statusColor = (status: GymStatus | undefined) => status === 'cardio' || status === 'relax' ? 'bg-[#b48a42]' : status === 'muscle' || status === 'full' ? 'bg-[#1a4731]' : status === 'pilates' || status === 'other' ? 'bg-[#1e3a5f]' : status === 'swimming' ? 'bg-cyan-700' : status === 'shower' ? 'bg-slate-600' : 'bg-stone-400'
-const statusInitial = (status: GymStatus) => status === 'missed' ? '–' : status === 'shower' ? 'H' : status[0].toUpperCase()
-
-const monthOf = (date: string) => {
-  const parsed = parseLocalDate(date)
-  return new Date(parsed.getFullYear(), parsed.getMonth(), 1)
-}
 
 export function GymPage() {
   const { checkIns, workouts, weeklyMetrics, weeklyChecklist, hasHydrated, setCheckIn, clearCheckIn, saveExercise, deleteExercise, saveWeeklyMetrics, toggleWeeklyItem } = useGymStore()
   const [today, setToday] = useState(localToday)
   const initialDate = today < GYM_START ? GYM_START : today > GYM_END ? GYM_END : today
-  const [month, setMonth] = useState(() => monthOf(initialDate))
   const [selectedDate, setSelectedDate] = useState(initialDate)
   const [exerciseFormOpen, setExerciseFormOpen] = useState(false)
   const [editingExercise, setEditingExercise] = useState<GymExercise | null>(null)
@@ -43,7 +36,6 @@ export function GymPage() {
       if (next !== today) {
         setToday(next)
         setSelectedDate(next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next)
-        setMonth(monthOf(next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next))
       }
     }
     document.addEventListener('visibilitychange', refreshDate)
@@ -51,6 +43,15 @@ export function GymPage() {
   }, [today])
 
   const stats = gymYearStats(checkIns, today)
+  const months = gymMonthlyStats(checkIns, today)
+  const plottedMonths = months.filter(month => month.state !== 'future')
+  const completeMonths = months.filter(month => month.state === 'complete')
+  const previousMonth = completeMonths.at(-2)
+  const latestMonth = completeMonths.at(-1)
+  const monthChange = previousMonth && latestMonth ? latestMonth.attended - previousMonth.attended : null
+  const chartMax = Math.max(1, ...plottedMonths.map(month => month.attended))
+  const chartPoint = (index: number, count: number) => `${30 + index * 49},${108 - (count / chartMax) * 78}`
+  const completePoints = completeMonths.map((month, index) => chartPoint(index, month.attended)).join(' ')
   const attendancePercent = gymAttendancePercent(stats.attended, stats.elapsed)
   const selectedStatus = checkIns[selectedDate]
   const selectedExercises = workouts[selectedDate] ?? []
@@ -68,20 +69,6 @@ export function GymPage() {
   }
   const selectedWeekDates = gymWeekDates(selectedDate)
   const selectedIsOpen = canCheckIn(selectedDate, today)
-  const firstDayOffset = (month.getDay() + 6) % 7
-  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  const monthKey = formatDate(month).slice(0, 7)
-  const previousAllowed = monthKey > GYM_START.slice(0, 7)
-  const nextAllowed = monthKey < GYM_END.slice(0, 7)
-  const moveMonth = (delta: number) => {
-    const next = new Date(month.getFullYear(), month.getMonth() + delta, 1)
-    const firstDate = formatDate(next)
-    const earliest = firstDate < GYM_START ? GYM_START : firstDate
-    const lastDate = formatDate(new Date(next.getFullYear(), next.getMonth() + 1, 0))
-    const latest = lastDate > GYM_END ? GYM_END : lastDate
-    setMonth(next)
-    setSelectedDate(today >= earliest && today <= latest ? today : earliest)
-  }
 
   if (!hasHydrated) {
     return <div className="flex-1 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#1e3a5f] border-t-transparent rounded-full animate-spin" /></div>
@@ -94,7 +81,7 @@ export function GymPage() {
           <p className="text-[13px] text-stone-400">5 Oct 2026 – 4 Oct 2027</p>
           <h1 className="text-[18px] font-semibold text-stone-900">Gym</h1>
         </div>
-        <button onClick={() => { const next = localToday(); const selected = next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next; setToday(next); setSelectedDate(selected); setMonth(monthOf(selected)); void refreshGymSync() }} aria-label="Refresh date and gym records" className="w-10 h-10 flex items-center justify-center rounded-full text-[#1e3a5f] hover:bg-stone-100">
+        <button onClick={() => { const next = localToday(); const selected = next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next; setToday(next); setSelectedDate(selected); void refreshGymSync() }} aria-label="Refresh date and gym records" className="w-10 h-10 flex items-center justify-center rounded-full text-[#1e3a5f] hover:bg-stone-100">
           <RefreshCw size={18} />
         </button>
       </div>
@@ -103,7 +90,7 @@ export function GymPage() {
         <section className="rounded-2xl bg-[#1e3a5f] px-5 py-4 text-white shadow-sm" aria-label="Gym days">
           <p className="text-[22px] font-semibold">Gym days: {stats.attended}/{stats.elapsed} · {attendancePercent}%</p>
         </section>
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Weekly Check-in">
+        <section id="weekly-check-in" className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Weekly Check-in">
           <h2 className="text-[17px] font-semibold text-stone-900">Weekly Check-in</h2>
           <p className="text-[12px] text-stone-500 mt-1">{formatDisplay(selectedDate)}</p>
           <div className="grid grid-cols-7 gap-1 mt-3" aria-label="Select a day this week">
@@ -111,7 +98,7 @@ export function GymPage() {
               const status = checkIns[date]
               const enabled = canCheckIn(date, today)
               return (
-                <button key={date} type="button" disabled={!enabled} onClick={() => { setSelectedDate(date); setMonth(monthOf(date)) }} aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`} aria-pressed={selectedDate === date}
+                <button key={date} type="button" disabled={!enabled} onClick={() => setSelectedDate(date)} aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`} aria-pressed={selectedDate === date}
                   className={`min-h-12 rounded-lg border text-center ${selectedDate === date ? 'border-[#1e3a5f] bg-[#edf2f5]' : 'border-stone-100 bg-stone-50'} ${enabled ? '' : 'opacity-30'}`}>
                   <span className="block text-[10px] text-stone-500">{weekdays[index]}</span>
                   <span className="block text-[13px] font-semibold text-stone-900">{parseLocalDate(date).getDate()}</span>
@@ -196,39 +183,57 @@ export function GymPage() {
             </> : <p className="mt-3 text-[13px] text-stone-500">Choose a visit type to add exercises.</p>}
         </details>
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Calendar">
-          <div className="flex items-center justify-between mb-4">
-            <button onClick={() => moveMonth(-1)} disabled={!previousAllowed} aria-label="Previous month" className="w-9 h-9 flex items-center justify-center rounded-full disabled:opacity-25 text-[#1e3a5f]"><ChevronLeft size={20} /></button>
-            <h2 className="text-[16px] font-semibold text-stone-900">{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>
-            <button onClick={() => moveMonth(1)} disabled={!nextAllowed} aria-label="Next month" className="w-9 h-9 flex items-center justify-center rounded-full disabled:opacity-25 text-[#1e3a5f]"><ChevronRight size={20} /></button>
-          </div>
-          <div className="grid grid-cols-7 gap-1 text-center mb-2">
-            {weekdays.map(day => <span key={day} className="text-[11px] font-medium text-stone-400">{day}</span>)}
-          </div>
-          <div className="grid grid-cols-7 gap-1">
-            {Array.from({ length: firstDayOffset }, (_, index) => <span key={`empty-${index}`} />)}
-            {Array.from({ length: daysInMonth }, (_, index) => {
-              const date = formatDate(new Date(month.getFullYear(), month.getMonth(), index + 1))
-              const status = checkIns[date]
-              const enabled = canCheckIn(date, today)
-              const selected = selectedDate === date
-              const background = status ? `${statusColor(status)} ${status === 'missed' ? 'text-stone-800' : 'text-white'}` : 'bg-stone-50 text-stone-700'
+          <h2 className="text-[16px] font-semibold text-stone-900">12-month calendar</h2>
+          <p className="mt-1 text-[12px] text-stone-500">Each recording month runs from the 5th to the 4th. Tap a past day to check in.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {months.map(month => {
+              const offset = (parseLocalDate(month.start).getDay() + 6) % 7
               return (
-                <button
-                  key={date}
-                  type="button"
-                  disabled={!enabled}
-                  onClick={() => setSelectedDate(date)}
-                  aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`}
-                  aria-pressed={selected}
-                  className={`h-11 rounded-xl flex flex-col items-center justify-center border-2 ${selected && enabled ? 'border-[#1e3a5f]' : 'border-transparent'} ${background} ${enabled ? '' : 'opacity-25'}`}
-                >
-                  <span className="text-[14px] font-medium leading-none">{index + 1}</span>
-                  {status && <span className="text-[10px] leading-none mt-1">{statusInitial(status)}</span>}
-                </button>
+                <div key={month.start} className="min-w-0 rounded-xl border border-stone-200 p-2">
+                  <div className="mb-2 flex items-start justify-between gap-1">
+                    <div>
+                      <h3 className="text-[12px] font-semibold text-stone-900">{month.label}</h3>
+                      <p className="text-[10px] text-stone-500">5 {parseLocalDate(month.start).toLocaleDateString('en-GB', { month: 'short' })} – 4 {parseLocalDate(month.end).toLocaleDateString('en-GB', { month: 'short' })}</p>
+                    </div>
+                    <span className="shrink-0 text-[13px] font-semibold text-[#1e3a5f]" aria-label={`${month.attended} gym days`}>{month.attended}d</span>
+                  </div>
+                  <div className="grid grid-cols-7 gap-0.5 text-center">
+                    {weekdays.map(day => <span key={day} className="text-[9px] text-stone-400">{day[0]}</span>)}
+                    {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} />)}
+                    {month.dates.map(date => {
+                      const status = checkIns[date]
+                      const enabled = canCheckIn(date, today)
+                      return <button key={date} type="button" disabled={!enabled} onClick={() => { setSelectedDate(date); document.getElementById('weekly-check-in')?.scrollIntoView({ behavior: 'smooth' }) }}
+                        aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`} aria-pressed={selectedDate === date}
+                        className={`min-w-0 h-6 rounded text-[9px] ${selectedDate === date ? 'ring-2 ring-[#1e3a5f]' : ''} ${status ? `${statusColor(status)} ${status === 'missed' ? 'text-stone-800' : 'text-white'}` : 'bg-stone-50 text-stone-600'} ${enabled ? '' : 'opacity-30'}`}>
+                        {parseLocalDate(date).getDate()}
+                      </button>
+                    })}
+                  </div>
+                  {month.state === 'current' && <p className="mt-1 text-[10px] text-stone-400">In progress</p>}
+                </div>
               )
             })}
           </div>
-          <p className="mt-4 text-[11px] text-stone-500">M Muscle · C Cardio · P Pilates & yoga · S Swimming · H Shower · – Didn’t go. Older Full, Relax, and Other entries stay unchanged.</p>
+          <p className="mt-3 text-[11px] text-stone-500">Colored days have a saved check-in. The count includes gym visits, not Didn’t go.</p>
+        </section>
+
+        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Monthly gym trend">
+          <h2 className="text-[16px] font-semibold text-stone-900">Monthly gym trend</h2>
+          <p className="mt-1 text-[12px] text-stone-600">{monthChange === null ? 'Trend starts after two complete months.' : monthChange > 0 ? `Up ${monthChange} day${monthChange === 1 ? '' : 's'} from the previous complete month` : monthChange < 0 ? `Down ${-monthChange} day${monthChange === -1 ? '' : 's'} from the previous complete month` : 'No change from the previous complete month'}</p>
+          <div className="mt-3 overflow-x-auto">
+            <svg viewBox="0 0 600 145" className="h-36 min-w-[600px] w-full" role="img" aria-label="Line chart of gym days in each recording month">
+              <line x1="30" y1="108" x2="569" y2="108" stroke="#d6d3d1" />
+              {completeMonths.length > 1 && <polyline points={completePoints} fill="none" stroke="#1e3a5f" strokeWidth="2.5" strokeLinejoin="round" />}
+              {plottedMonths.map((month, index) => <g key={month.start}>
+                {month.state === 'current' && index > 0 && <line x1={30 + (index - 1) * 49} y1={108 - (plottedMonths[index - 1].attended / chartMax) * 78} x2={30 + index * 49} y2={108 - (month.attended / chartMax) * 78} stroke="#1e3a5f" strokeWidth="2" strokeDasharray="4 4" />}
+                <circle cx={30 + index * 49} cy={108 - (month.attended / chartMax) * 78} r="4" fill={month.state === 'current' ? '#b48a42' : '#1e3a5f'} />
+                <text x={30 + index * 49} y={100 - (month.attended / chartMax) * 78} textAnchor="middle" fontSize="10" fill="#1e3a5f">{month.attended}</text>
+              </g>)}
+              {months.map((month, index) => <text key={month.start} x={30 + index * 49} y="130" textAnchor="middle" fontSize="10" fill="#78716c">{parseLocalDate(month.start).toLocaleDateString('en-GB', { month: 'short' })}</text>)}
+            </svg>
+          </div>
+          <p className="text-[11px] text-stone-500">Solid line: complete months. Dashed line: current month so far. Future months are not plotted.</p>
         </section>
 
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Workout Plan">
