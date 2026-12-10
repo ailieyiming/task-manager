@@ -7,7 +7,7 @@ export const GYM_WEEKLY_ITEMS = [
   { id: 'lower_c', title: 'Glutes + legs C' },
   { id: 'upper_a', title: 'Back + shoulders A' },
   { id: 'upper_b', title: 'Back + shoulders B' },
-  { id: 'pilates_a', title: 'Pilates' },
+  { id: 'pilates_a', title: 'Pilates & yoga' },
   { id: 'cardio', title: 'Cardio' },
 ] as const
 

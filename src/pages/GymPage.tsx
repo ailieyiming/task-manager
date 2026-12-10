@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { formatDate, formatDisplay, localToday, parseLocalDate } from '../lib/date'
-import { canCheckIn, GYM_END, GYM_START, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
+import { canCheckIn, GYM_END, GYM_START, gymAttendancePercent, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
 import { useGymStore } from '../store/gym'
 import { refreshGymSync } from '../lib/gymSync'
 import { GymExerciseForm } from '../components/gym/GymExerciseForm'
@@ -12,12 +12,15 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const choices: { status: GymStatus; label: string; active: string }[] = [
   { status: 'cardio', label: 'Cardio', active: 'bg-[#b48a42] border-[#b48a42] text-white' },
   { status: 'muscle', label: 'Muscle', active: 'bg-[#1a4731] border-[#1a4731] text-white' },
-  { status: 'pilates', label: 'Pilates', active: 'bg-[#1e3a5f] border-[#1e3a5f] text-white' },
+  { status: 'pilates', label: 'Pilates & yoga', active: 'bg-[#1e3a5f] border-[#1e3a5f] text-white' },
+  { status: 'swimming', label: 'Swimming', active: 'bg-cyan-700 border-cyan-700 text-white' },
+  { status: 'shower', label: 'Shower', active: 'bg-slate-600 border-slate-600 text-white' },
   { status: 'missed', label: "Didn't go", active: 'bg-stone-500 border-stone-500 text-white' },
 ]
 
-const statusLabel = (status: GymStatus | undefined) => status === 'missed' ? "Didn't go" : status ? status[0].toUpperCase() + status.slice(1) : 'Not recorded'
-const statusColor = (status: GymStatus | undefined) => status === 'cardio' || status === 'relax' ? 'bg-[#b48a42]' : status === 'muscle' || status === 'full' ? 'bg-[#1a4731]' : status === 'pilates' || status === 'other' ? 'bg-[#1e3a5f]' : 'bg-stone-400'
+const statusLabel = (status: GymStatus | undefined) => choices.find(choice => choice.status === status)?.label ?? (status ? status[0].toUpperCase() + status.slice(1) : 'Not recorded')
+const statusColor = (status: GymStatus | undefined) => status === 'cardio' || status === 'relax' ? 'bg-[#b48a42]' : status === 'muscle' || status === 'full' ? 'bg-[#1a4731]' : status === 'pilates' || status === 'other' ? 'bg-[#1e3a5f]' : status === 'swimming' ? 'bg-cyan-700' : status === 'shower' ? 'bg-slate-600' : 'bg-stone-400'
+const statusInitial = (status: GymStatus) => status === 'missed' ? '–' : status === 'shower' ? 'H' : status[0].toUpperCase()
 
 const monthOf = (date: string) => {
   const parsed = parseLocalDate(date)
@@ -35,17 +38,23 @@ export function GymPage() {
 
   useEffect(() => {
     const refreshDate = () => {
-      if (document.visibilityState === 'visible') setToday(localToday())
+      if (document.visibilityState !== 'visible') return
+      const next = localToday()
+      if (next !== today) {
+        setToday(next)
+        setSelectedDate(next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next)
+        setMonth(monthOf(next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next))
+      }
     }
     document.addEventListener('visibilitychange', refreshDate)
     return () => document.removeEventListener('visibilitychange', refreshDate)
-  }, [])
+  }, [today])
 
   const stats = gymYearStats(checkIns, today)
-  const attendancePercent = stats.elapsed === 0 ? 0 : Math.round((stats.attended / stats.elapsed) * 100)
+  const attendancePercent = gymAttendancePercent(stats.attended, stats.elapsed)
   const selectedStatus = checkIns[selectedDate]
   const selectedExercises = workouts[selectedDate] ?? []
-  const weekStart = gymWeekStart(today)
+  const weekStart = gymWeekStart(selectedDate)
   const weekItems = weeklyChecklist[weekStart] ?? []
   const completedWeekItems = GYM_WEEKLY_ITEMS.filter(item => weekItems.includes(item.id)).length
   const weeklyMark = (item: typeof GYM_WEEKLY_ITEMS[number], label: string) => {
@@ -85,18 +94,18 @@ export function GymPage() {
           <p className="text-[13px] text-stone-400">5 Oct 2026 – 4 Oct 2027</p>
           <h1 className="text-[18px] font-semibold text-stone-900">Gym</h1>
         </div>
-        <button onClick={() => { setToday(localToday()); void refreshGymSync() }} aria-label="Refresh date and gym records" className="w-10 h-10 flex items-center justify-center rounded-full text-[#1e3a5f] hover:bg-stone-100">
+        <button onClick={() => { const next = localToday(); const selected = next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next; setToday(next); setSelectedDate(selected); setMonth(monthOf(selected)); void refreshGymSync() }} aria-label="Refresh date and gym records" className="w-10 h-10 flex items-center justify-center rounded-full text-[#1e3a5f] hover:bg-stone-100">
           <RefreshCw size={18} />
         </button>
       </div>
 
       <div className="px-4 py-4 space-y-4">
         <section className="rounded-2xl bg-[#1e3a5f] px-5 py-4 text-white shadow-sm" aria-label="Gym days">
-          <p className="text-[22px] font-semibold">Gym days: {stats.attended}/{stats.elapsed}</p>
+          <p className="text-[22px] font-semibold">Gym days: {stats.attended}/{stats.elapsed} · {attendancePercent}%</p>
         </section>
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-          <p className="text-[12px] text-stone-400">Daily check-in</p>
-          <h2 className="text-[17px] font-semibold text-stone-900 mt-1">{formatDisplay(selectedDate)}</h2>
+        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Weekly Check-in">
+          <h2 className="text-[17px] font-semibold text-stone-900">Weekly Check-in</h2>
+          <p className="text-[12px] text-stone-500 mt-1">{formatDisplay(selectedDate)}</p>
           <div className="grid grid-cols-7 gap-1 mt-3" aria-label="Select a day this week">
             {selectedWeekDates.map((date, index) => {
               const status = checkIns[date]
@@ -113,15 +122,15 @@ export function GymPage() {
           </div>
           {selectedIsOpen ? (
             <>
-              <p className="text-[13px] text-stone-500 mt-2">{selectedStatus ? 'Your choice is saved. You can change it.' : 'How was your gym day?'}</p>
+              <p className="text-[13px] text-stone-500 mt-2">{selectedStatus ? 'Your choice is saved. You can change it.' : 'What did you do on this day?'}</p>
               {selectedStatus && !choices.some(choice => choice.status === selectedStatus) && <p className="mt-1 text-[12px] text-stone-500">Earlier entry: {statusLabel(selectedStatus)}. Choose a new label only if you want to change it.</p>}
-              <div className="grid grid-cols-2 gap-2 mt-3">
+              <div className="grid grid-cols-3 gap-2 mt-3">
                 {choices.map(({ status, label, active }) => (
                   <button key={status} type="button" onClick={() => {
                     if (status === 'missed' && selectedExercises.length > 0 && !confirm('Mark as Didn’t go and remove all exercise records for this day?')) return
                     setCheckIn(selectedDate, status)
                   }} aria-pressed={selectedStatus === status}
-                    className={`min-h-12 rounded-xl border text-[13px] font-medium ${selectedStatus === status ? active : 'border-stone-200 bg-white text-stone-600'}`}>{label}</button>
+                    className={`min-h-12 rounded-xl border px-1 text-[12px] font-medium leading-4 ${selectedStatus === status ? active : 'border-stone-200 bg-white text-stone-600'}`}>{label}</button>
                 ))}
               </div>
               {selectedStatus && <button type="button" onClick={() => {
@@ -132,6 +141,28 @@ export function GymPage() {
           ) : (
             <p className="text-[13px] text-stone-500 mt-2">{selectedDate > today ? 'This day is not here yet.' : 'Check-ins start on 5 October 2026.'}</p>
           )}
+          <div className="mt-4 border-t border-stone-100 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-semibold text-stone-900">This week’s activities</h3>
+                <p className="text-[11px] text-stone-500">Week of {formatDisplay(weekStart)}</p>
+              </div>
+              <span className={`text-[12px] ${completedWeekItems >= GYM_WEEKLY_GOAL ? 'font-semibold text-[#1a4731]' : 'text-stone-500'}`}>{completedWeekItems}/{GYM_WEEKLY_ITEMS.length} · Goal: {GYM_WEEKLY_GOAL}</span>
+            </div>
+            <div className="mt-2 divide-y divide-stone-100">
+              <div className="flex min-h-14 items-center justify-between gap-2 py-1.5">
+                <span className="text-[12px] font-medium text-stone-700">Glutes + legs</span>
+                <div className="flex gap-1.5">{GYM_WEEKLY_ITEMS.slice(0, 3).map((item, index) => weeklyMark(item, ['A', 'B', 'C'][index]))}</div>
+              </div>
+              <div className="flex min-h-14 items-center justify-between gap-2 py-1.5">
+                <span className="text-[12px] font-medium text-stone-700">Back + shoulders</span>
+                <div className="flex gap-1.5">{GYM_WEEKLY_ITEMS.slice(3, 5).map((item, index) => weeklyMark(item, ['A', 'B'][index]))}</div>
+              </div>
+              <div className="flex min-h-14 items-center gap-2 py-1.5">
+                {GYM_WEEKLY_ITEMS.slice(5).map(item => weeklyMark(item, item.title))}
+              </div>
+            </div>
+          </div>
         </section>
         <details className="group bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Exercise log">
             <summary className="flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
@@ -162,26 +193,46 @@ export function GymPage() {
                 ))}
               </div>
               )}
-            </> : <p className="mt-3 text-[13px] text-stone-500">Choose Cardio, Muscle, or Pilates to add exercises.</p>}
+            </> : <p className="mt-3 text-[13px] text-stone-500">Choose a visit type to add exercises.</p>}
         </details>
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Weekly training checklist and 8-week plan, cycle 1">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold text-stone-900">This week’s plan</h2>
-            <span className={`text-[12px] ${completedWeekItems >= GYM_WEEKLY_GOAL ? 'font-semibold text-[#1a4731]' : 'text-stone-500'}`}>{completedWeekItems}/{GYM_WEEKLY_ITEMS.length} · Goal: {GYM_WEEKLY_GOAL}</span>
+        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Calendar">
+          <div className="flex items-center justify-between mb-4">
+            <button onClick={() => moveMonth(-1)} disabled={!previousAllowed} aria-label="Previous month" className="w-9 h-9 flex items-center justify-center rounded-full disabled:opacity-25 text-[#1e3a5f]"><ChevronLeft size={20} /></button>
+            <h2 className="text-[16px] font-semibold text-stone-900">{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>
+            <button onClick={() => moveMonth(1)} disabled={!nextAllowed} aria-label="Next month" className="w-9 h-9 flex items-center justify-center rounded-full disabled:opacity-25 text-[#1e3a5f]"><ChevronRight size={20} /></button>
           </div>
-          <div className="mt-2 divide-y divide-stone-100">
-            <div className="flex min-h-14 items-center justify-between gap-2 py-1.5">
-              <span className="text-[12px] font-medium text-stone-700">Glutes + legs</span>
-              <div className="flex gap-1.5">{GYM_WEEKLY_ITEMS.slice(0, 3).map((item, index) => weeklyMark(item, ['A', 'B', 'C'][index]))}</div>
-            </div>
-            <div className="flex min-h-14 items-center justify-between gap-2 py-1.5">
-              <span className="text-[12px] font-medium text-stone-700">Back + shoulders</span>
-              <div className="flex gap-1.5">{GYM_WEEKLY_ITEMS.slice(3, 5).map((item, index) => weeklyMark(item, ['A', 'B'][index]))}</div>
-            </div>
-            <div className="flex min-h-14 items-center gap-2 py-1.5">
-              {GYM_WEEKLY_ITEMS.slice(5).map(item => weeklyMark(item, item.title))}
-            </div>
+          <div className="grid grid-cols-7 gap-1 text-center mb-2">
+            {weekdays.map(day => <span key={day} className="text-[11px] font-medium text-stone-400">{day}</span>)}
           </div>
+          <div className="grid grid-cols-7 gap-1">
+            {Array.from({ length: firstDayOffset }, (_, index) => <span key={`empty-${index}`} />)}
+            {Array.from({ length: daysInMonth }, (_, index) => {
+              const date = formatDate(new Date(month.getFullYear(), month.getMonth(), index + 1))
+              const status = checkIns[date]
+              const enabled = canCheckIn(date, today)
+              const selected = selectedDate === date
+              const background = status ? `${statusColor(status)} ${status === 'missed' ? 'text-stone-800' : 'text-white'}` : 'bg-stone-50 text-stone-700'
+              return (
+                <button
+                  key={date}
+                  type="button"
+                  disabled={!enabled}
+                  onClick={() => setSelectedDate(date)}
+                  aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`}
+                  aria-pressed={selected}
+                  className={`h-11 rounded-xl flex flex-col items-center justify-center border-2 ${selected && enabled ? 'border-[#1e3a5f]' : 'border-transparent'} ${background} ${enabled ? '' : 'opacity-25'}`}
+                >
+                  <span className="text-[14px] font-medium leading-none">{index + 1}</span>
+                  {status && <span className="text-[10px] leading-none mt-1">{statusInitial(status)}</span>}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-4 text-[11px] text-stone-500">M Muscle · C Cardio · P Pilates & yoga · S Swimming · H Shower · – Didn’t go. Older Full, Relax, and Other entries stay unchanged.</p>
+        </section>
+
+        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Workout Plan">
+          <h2 className="text-[16px] font-semibold text-stone-900">Workout Plan</h2>
           <div className="mt-3 space-y-2">
             <details className="rounded-xl border border-stone-200 px-3 py-2">
               <summary className="cursor-pointer text-[13px] font-medium text-stone-900">Glutes + legs · warm-up, lifts, core</summary>
@@ -214,41 +265,6 @@ export function GymPage() {
             </div>
           </section>
         )}
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <button onClick={() => moveMonth(-1)} disabled={!previousAllowed} aria-label="Previous month" className="w-9 h-9 flex items-center justify-center rounded-full disabled:opacity-25 text-[#1e3a5f]"><ChevronLeft size={20} /></button>
-            <h2 className="text-[16px] font-semibold text-stone-900">{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>
-            <button onClick={() => moveMonth(1)} disabled={!nextAllowed} aria-label="Next month" className="w-9 h-9 flex items-center justify-center rounded-full disabled:opacity-25 text-[#1e3a5f]"><ChevronRight size={20} /></button>
-          </div>
-          <div className="grid grid-cols-7 gap-1 text-center mb-2">
-            {weekdays.map(day => <span key={day} className="text-[11px] font-medium text-stone-400">{day}</span>)}
-          </div>
-          <div className="grid grid-cols-7 gap-1">
-            {Array.from({ length: firstDayOffset }, (_, index) => <span key={`empty-${index}`} />)}
-            {Array.from({ length: daysInMonth }, (_, index) => {
-              const date = formatDate(new Date(month.getFullYear(), month.getMonth(), index + 1))
-              const status = checkIns[date]
-              const enabled = canCheckIn(date, today)
-              const selected = selectedDate === date
-              const background = status ? `${statusColor(status)} ${status === 'missed' ? 'text-stone-800' : 'text-white'}` : 'bg-stone-50 text-stone-700'
-              return (
-                <button
-                  key={date}
-                  type="button"
-                  disabled={!enabled}
-                  onClick={() => setSelectedDate(date)}
-                  aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`}
-                  aria-pressed={selected}
-                  className={`h-11 rounded-xl flex flex-col items-center justify-center border-2 ${selected && enabled ? 'border-[#1e3a5f]' : 'border-transparent'} ${background} ${enabled ? '' : 'opacity-25'}`}
-                >
-                  <span className="text-[14px] font-medium leading-none">{index + 1}</span>
-                  {status && <span className="text-[10px] leading-none mt-1">{status === 'missed' ? '–' : status[0].toUpperCase()}</span>}
-                </button>
-              )
-            })}
-          </div>
-          <p className="mt-4 text-[11px] text-stone-500">M Muscle · C Cardio · P Pilates · – Didn’t go. Older Full, Relax, and Other entries stay unchanged.</p>
-        </section>
 
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Gym year summary">
           <div className="flex items-center gap-2"><Dumbbell size={16} className="text-[#1e3a5f]" /><h2 className="text-[16px] font-semibold text-stone-900">Year summary</h2></div>
@@ -256,10 +272,12 @@ export function GymPage() {
           <div className="h-2 bg-stone-100 rounded-full mt-3 overflow-hidden" role="progressbar" aria-label="Gym days out of elapsed days" aria-valuemin={0} aria-valuemax={stats.elapsed || 1} aria-valuenow={stats.attended}>
             <div className="h-full bg-[#1e3a5f] rounded-full" style={{ width: `${attendancePercent}%` }} />
           </div>
-          <div className="grid grid-cols-4 gap-2 mt-4 text-center">
+          <div className="grid grid-cols-3 gap-2 mt-4 text-center">
             <div><p className="text-[20px] font-semibold text-[#b48a42]">{stats.cardio}</p><p className="text-[12px] text-stone-500">Cardio</p></div>
             <div><p className="text-[20px] font-semibold text-[#1a4731]">{stats.muscle}</p><p className="text-[12px] text-stone-500">Muscle</p></div>
-            <div><p className="text-[20px] font-semibold text-[#1e3a5f]">{stats.pilates}</p><p className="text-[12px] text-stone-500">Pilates</p></div>
+            <div><p className="text-[20px] font-semibold text-[#1e3a5f]">{stats.pilates}</p><p className="text-[12px] text-stone-500">Pilates & yoga</p></div>
+            <div><p className="text-[20px] font-semibold text-cyan-700">{stats.swimming}</p><p className="text-[12px] text-stone-500">Swimming</p></div>
+            <div><p className="text-[20px] font-semibold text-slate-600">{stats.shower}</p><p className="text-[12px] text-stone-500">Shower</p></div>
             <div><p className="text-[20px] font-semibold text-stone-500">{stats.missed}</p><p className="text-[12px] text-stone-500">Didn’t go</p></div>
           </div>
           {(stats.full + stats.relax + stats.other > 0) && <p className="mt-3 border-t border-stone-100 pt-3 text-[12px] text-stone-500">Earlier records: {stats.full} Full · {stats.relax} Relax · {stats.other} Other. These count as gym days.</p>}

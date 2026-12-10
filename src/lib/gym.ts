@@ -5,7 +5,7 @@ export const GYM_START = '2026-10-05'
 export const GYM_END = '2027-10-04'
 export const GYM_TOTAL_DAYS = differenceInCalendarDays(parseLocalDate(GYM_END), parseLocalDate(GYM_START)) + 1
 
-export type GymStatus = 'cardio' | 'muscle' | 'pilates' | 'other' | 'full' | 'relax' | 'missed'
+export type GymStatus = 'cardio' | 'muscle' | 'pilates' | 'swimming' | 'shower' | 'other' | 'full' | 'relax' | 'missed'
 export type GymCheckIns = Record<string, GymStatus>
 export interface GymExercise {
   id: string
@@ -37,7 +37,7 @@ export function parseGymExercises(value: unknown): GymExercise[] {
 }
 
 export function isGymStatus(value: unknown): value is GymStatus {
-  return value === 'cardio' || value === 'muscle' || value === 'pilates' || value === 'other' || value === 'full' || value === 'relax' || value === 'missed'
+  return value === 'cardio' || value === 'muscle' || value === 'pilates' || value === 'swimming' || value === 'shower' || value === 'other' || value === 'full' || value === 'relax' || value === 'missed'
 }
 
 export function isAttendedGymStatus(status: GymStatus | undefined): boolean {
@@ -53,14 +53,18 @@ export function canCheckIn(date: string, today = localToday()): boolean {
   return isGymDate(date) && date <= today
 }
 
+export function gymAttendancePercent(attended: number, elapsed: number): number {
+  return elapsed === 0 ? 0 : Math.trunc((attended / elapsed) * 100)
+}
+
 export function gymYearStats(checkIns: GymCheckIns, today = localToday()) {
   const elapsed = Math.max(0, Math.min(GYM_TOTAL_DAYS,
     differenceInCalendarDays(parseLocalDate(today), parseLocalDate(GYM_START)) + 1))
-  const counts = { cardio: 0, muscle: 0, pilates: 0, other: 0, full: 0, relax: 0, missed: 0 }
+  const counts = { cardio: 0, muscle: 0, pilates: 0, swimming: 0, shower: 0, other: 0, full: 0, relax: 0, missed: 0 }
   for (const [date, status] of Object.entries(checkIns)) {
     if (canCheckIn(date, today) && isGymStatus(status)) counts[status] += 1
   }
-  const attended = counts.cardio + counts.muscle + counts.pilates + counts.other + counts.full + counts.relax
+  const attended = counts.cardio + counts.muscle + counts.pilates + counts.swimming + counts.shower + counts.other + counts.full + counts.relax
   const recorded = attended + counts.missed
   return {
     ...counts,

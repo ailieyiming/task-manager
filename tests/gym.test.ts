@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { canCheckIn, GYM_TOTAL_DAYS, gymYearStats, isGymStatus } from '../src/lib/gym'
+import { canCheckIn, GYM_TOTAL_DAYS, gymAttendancePercent, gymYearStats, isGymStatus } from '../src/lib/gym'
 
 describe('gym year', () => {
   it('covers exactly one year from 5 Oct 2026 through 4 Oct 2027', () => {
@@ -50,6 +50,11 @@ describe('gym year', () => {
     expect(stats.unrecorded).toBe(363)
     expect(stats.finished).toBe(true)
   })
+
+  it('truncates the Gym days percentage to a whole number', () => {
+    expect(gymAttendancePercent(29, 67)).toBe(43)
+    expect(gymAttendancePercent(0, 0)).toBe(0)
+  })
 })
 
 describe('gym days to date', () => {
@@ -69,6 +74,16 @@ describe('gym days to date', () => {
     const stats = gymYearStats({ '2026-10-05': 'pilates', '2026-10-06': 'other' }, '2026-10-06')
     expect(stats.pilates).toBe(1)
     expect(stats.other).toBe(1)
+    expect(stats.attended).toBe(2)
+  })
+
+  it('counts Swimming and Shower as visits, but not Did not go', () => {
+    expect(isGymStatus('swimming')).toBe(true)
+    expect(isGymStatus('shower')).toBe(true)
+    const stats = gymYearStats({ '2026-10-05': 'swimming', '2026-10-06': 'shower', '2026-10-07': 'missed' }, '2026-10-07')
+    expect(stats.swimming).toBe(1)
+    expect(stats.shower).toBe(1)
+    expect(stats.missed).toBe(1)
     expect(stats.attended).toBe(2)
   })
 })

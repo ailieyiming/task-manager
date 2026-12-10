@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { GYM_CYCLE_ONE, GYM_WEEKLY_GOAL, GYM_WEEKLY_ITEMS, gymCycleOneWeek, parseGymWeeklyItems } from '../src/lib/gymPlan'
+import { GYM_CYCLE_ONE, GYM_WEEKLY_GOAL, GYM_WEEKLY_ITEMS, gymCycleOneWeek, gymWeekStart, parseGymWeeklyItems } from '../src/lib/gymPlan'
 
 describe('first eight-week gym cycle', () => {
   it('covers eight complete weeks', () => {
@@ -25,5 +25,10 @@ describe('first eight-week gym cycle', () => {
   it('keeps older Pilates checklist records readable', () => {
     expect(parseGymWeeklyItems(['pilates_a', 'pilates_b', 'walking', 'lower_a'])).toEqual(['pilates_a', 'pilates_b', 'walking', 'lower_a'])
     expect(parseGymWeeklyItems(['cardio', 'lower_a'])).toEqual(['cardio', 'lower_a'])
+  })
+
+  it('starts a new checklist on Monday and keeps the previous week separate', () => {
+    expect(gymWeekStart('2026-12-13')).toBe('2026-12-07')
+    expect(gymWeekStart('2026-12-14')).toBe('2026-12-14')
   })
 })
