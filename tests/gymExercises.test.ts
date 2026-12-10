@@ -50,6 +50,18 @@ describe('gym exercise records', () => {
     expect(useGymStore.getState().workouts[day]).toEqual([squat, second])
   })
 
+  test('saves a daily focus and note beside detailed exercises', () => {
+    const summary: GymExercise = { id: 'gym-session-entry', name: 'Glutes + legs', note: 'Hip thrust and leg press' }
+    useGymStore.setState({ checkIns: { [day]: 'muscle' }, workouts: { [day]: [squat] }, pending: {} })
+    useGymStore.getState().saveExercise(day, summary)
+    expect(useGymStore.getState().workouts[day]).toEqual([squat, summary])
+    expect(useGymStore.getState().pending[day]).toEqual({ status: 'muscle', exercises: [squat, summary] })
+
+    useGymStore.setState({ checkIns: {}, workouts: {}, pending: {} })
+    useGymStore.getState().applyRemote({ checkIns: { [day]: 'muscle' }, workouts: { [day]: parseGymExercises([squat, summary]) } })
+    expect(useGymStore.getState().workouts[day]).toEqual([squat, summary])
+  })
+
   test('merges cloud records without losing an offline edit', () => {
     useGymStore.setState({ checkIns: { [day]: 'relax' }, workouts: { [day]: [squat] }, pending: { [day]: { status: 'relax', exercises: [squat] } } })
     useGymStore.getState().applyRemote({ checkIns: { [day]: 'full' }, workouts: {} })

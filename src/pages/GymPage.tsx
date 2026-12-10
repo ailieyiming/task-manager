@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ChevronDown, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { formatDisplay, localToday, parseLocalDate } from '../lib/date'
 import { canCheckIn, GYM_END, GYM_START, gymAttendancePercent, gymMonthlyStats, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
 import { useGymStore } from '../store/gym'
 import { refreshGymSync } from '../lib/gymSync'
 import { GymExerciseForm } from '../components/gym/GymExerciseForm'
+import { GYM_SESSION_ENTRY_ID, GymSessionEntry } from '../components/gym/GymSessionEntry'
+import { GymMonthlyTrend } from '../components/gym/GymMonthlyTrend'
 import { GymWeeklyMetricsForm } from '../components/gym/GymWeeklyMetricsForm'
-import { GYM_CYCLE_ONE, GYM_WEEKLY_GOAL, GYM_WEEKLY_ITEMS, gymWeekDates, gymWeekStart } from '../lib/gymPlan'
+import { GYM_CYCLE_ONE, gymWeekDates, gymWeekStart } from '../lib/gymPlan'
 
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const choices: { status: GymStatus; label: string; active: string }[] = [
@@ -22,7 +24,7 @@ const statusLabel = (status: GymStatus | undefined) => choices.find(choice => ch
 const statusColor = (status: GymStatus | undefined) => status === 'cardio' || status === 'relax' ? 'bg-[#b48a42]' : status === 'muscle' || status === 'full' ? 'bg-[#1a4731]' : status === 'pilates' || status === 'other' ? 'bg-[#1e3a5f]' : status === 'swimming' ? 'bg-cyan-700' : status === 'shower' ? 'bg-slate-600' : 'bg-stone-400'
 
 export function GymPage() {
-  const { checkIns, workouts, weeklyMetrics, weeklyChecklist, hasHydrated, setCheckIn, clearCheckIn, saveExercise, deleteExercise, saveWeeklyMetrics, toggleWeeklyItem } = useGymStore()
+  const { checkIns, workouts, weeklyMetrics, hasHydrated, setCheckIn, clearCheckIn, saveExercise, deleteExercise, saveWeeklyMetrics } = useGymStore()
   const [today, setToday] = useState(localToday)
   const initialDate = today < GYM_START ? GYM_START : today > GYM_END ? GYM_END : today
   const [selectedDate, setSelectedDate] = useState(initialDate)
@@ -44,29 +46,12 @@ export function GymPage() {
 
   const stats = gymYearStats(checkIns, today)
   const months = gymMonthlyStats(checkIns, today)
-  const plottedMonths = months.filter(month => month.state !== 'future')
-  const completeMonths = months.filter(month => month.state === 'complete')
-  const previousMonth = completeMonths.at(-2)
-  const latestMonth = completeMonths.at(-1)
-  const monthChange = previousMonth && latestMonth ? latestMonth.attended - previousMonth.attended : null
-  const chartMax = Math.max(1, ...plottedMonths.map(month => month.attended))
-  const chartPoint = (index: number, count: number) => `${30 + index * 49},${108 - (count / chartMax) * 78}`
-  const completePoints = completeMonths.map((month, index) => chartPoint(index, month.attended)).join(' ')
   const attendancePercent = gymAttendancePercent(stats.attended, stats.elapsed)
   const selectedStatus = checkIns[selectedDate]
   const selectedExercises = workouts[selectedDate] ?? []
+  const sessionEntry = selectedExercises.find(exercise => exercise.id === GYM_SESSION_ENTRY_ID)
+  const listedExercises = selectedExercises.filter(exercise => exercise.id !== GYM_SESSION_ENTRY_ID)
   const weekStart = gymWeekStart(selectedDate)
-  const weekItems = weeklyChecklist[weekStart] ?? []
-  const completedWeekItems = GYM_WEEKLY_ITEMS.filter(item => weekItems.includes(item.id)).length
-  const weeklyMark = (item: typeof GYM_WEEKLY_ITEMS[number], label: string) => {
-    const checked = weekItems.includes(item.id)
-    return (
-      <button key={item.id} type="button" aria-label={item.title} aria-pressed={checked} onClick={() => toggleWeeklyItem(weekStart, item.id)}
-        className={`min-h-11 min-w-11 inline-flex items-center justify-center gap-1 rounded-lg border px-2 text-[12px] font-medium ${checked ? 'border-[#1a4731] bg-[#e5f1e9] text-[#1a4731]' : 'border-stone-200 bg-white text-stone-600'}`}>
-        {checked && <Check size={14} aria-hidden="true" />}{label}
-      </button>
-    )
-  }
   const selectedWeekDates = gymWeekDates(selectedDate)
   const selectedIsOpen = canCheckIn(selectedDate, today)
 
@@ -87,6 +72,7 @@ export function GymPage() {
       </div>
 
       <div className="px-4 py-4 space-y-4">
+        <GymMonthlyTrend months={months} />
         <section className="rounded-2xl bg-[#1e3a5f] px-5 py-4 text-white shadow-sm" aria-label="Gym days">
           <p className="text-[22px] font-semibold">Gym days: {stats.attended}/{stats.elapsed} · {attendancePercent}%</p>
         </section>
@@ -128,42 +114,21 @@ export function GymPage() {
           ) : (
             <p className="text-[13px] text-stone-500 mt-2">{selectedDate > today ? 'This day is not here yet.' : 'Check-ins start on 5 October 2026.'}</p>
           )}
-          <div className="mt-4 border-t border-stone-100 pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-[14px] font-semibold text-stone-900">This week’s activities</h3>
-                <p className="text-[11px] text-stone-500">Week of {formatDisplay(weekStart)}</p>
-              </div>
-              <span className={`text-[12px] ${completedWeekItems >= GYM_WEEKLY_GOAL ? 'font-semibold text-[#1a4731]' : 'text-stone-500'}`}>{completedWeekItems}/{GYM_WEEKLY_ITEMS.length} · Goal: {GYM_WEEKLY_GOAL}</span>
-            </div>
-            <div className="mt-2 divide-y divide-stone-100">
-              <div className="flex min-h-14 items-center justify-between gap-2 py-1.5">
-                <span className="text-[12px] font-medium text-stone-700">Glutes + legs</span>
-                <div className="flex gap-1.5">{GYM_WEEKLY_ITEMS.slice(0, 3).map((item, index) => weeklyMark(item, ['A', 'B', 'C'][index]))}</div>
-              </div>
-              <div className="flex min-h-14 items-center justify-between gap-2 py-1.5">
-                <span className="text-[12px] font-medium text-stone-700">Back + shoulders</span>
-                <div className="flex gap-1.5">{GYM_WEEKLY_ITEMS.slice(3, 5).map((item, index) => weeklyMark(item, ['A', 'B'][index]))}</div>
-              </div>
-              <div className="flex min-h-14 items-center gap-2 py-1.5">
-                {GYM_WEEKLY_ITEMS.slice(5).map(item => weeklyMark(item, item.title))}
-              </div>
-            </div>
-          </div>
+          {selectedIsOpen && isAttendedGymStatus(selectedStatus) && <GymSessionEntry key={`${selectedDate}-${sessionEntry?.name ?? ''}-${sessionEntry?.note ?? ''}`} record={sessionEntry} onSave={entry => saveExercise(selectedDate, entry)} onDelete={() => deleteExercise(selectedDate, GYM_SESSION_ENTRY_ID)} />}
         </section>
         <details className="group bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Exercise log">
             <summary className="flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
               <span>
                 <span className="block text-[16px] font-semibold text-stone-900">What you did</span>
-                <span className="block text-[12px] text-stone-500">{selectedExercises.length} exercise{selectedExercises.length === 1 ? '' : 's'} · {formatDisplay(selectedDate)}</span>
+                <span className="block text-[12px] text-stone-500">{listedExercises.length} exercise{listedExercises.length === 1 ? '' : 's'} · {formatDisplay(selectedDate)}</span>
               </span>
               <ChevronDown size={18} className="text-[#1e3a5f] transition-transform group-open:rotate-180" />
             </summary>
             {selectedIsOpen && isAttendedGymStatus(selectedStatus) ? <>
               <button type="button" onClick={() => { setEditingExercise(null); setExerciseFormOpen(true) }} className="mt-3 min-h-10 flex items-center gap-1 rounded-xl bg-[#1e3a5f] px-3 text-[13px] font-medium text-white"><Plus size={16} /> Add exercise</button>
-              {selectedExercises.length === 0 ? <p className="mt-3 text-[13px] text-stone-500">Add what you did. You can edit it later.</p> : (
+              {listedExercises.length === 0 ? <p className="mt-3 text-[13px] text-stone-500">Add what you did. You can edit it later.</p> : (
               <div className="mt-3 divide-y divide-stone-100">
-                {selectedExercises.map(exercise => (
+                {listedExercises.map(exercise => (
                   <div key={exercise.id} className="flex items-start gap-2 py-3">
                     <div className="flex-1 min-w-0">
                       <p className="text-[14px] font-medium text-stone-900 break-words">{exercise.name}</p>
@@ -182,8 +147,12 @@ export function GymPage() {
               )}
             </> : <p className="mt-3 text-[13px] text-stone-500">Choose a visit type to add exercises.</p>}
         </details>
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Calendar">
-          <h2 className="text-[16px] font-semibold text-stone-900">12-month calendar</h2>
+        <details className="group bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="12-month calendar">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+            <span className="text-[16px] font-semibold text-stone-900">12-month calendar</span>
+            <ChevronDown size={18} className="text-[#1e3a5f] transition-transform group-open:rotate-180" />
+          </summary>
+          <div>
           <p className="mt-1 text-[12px] text-stone-500">Each recording month runs from the 5th to the 4th. Tap a past day to check in.</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {months.map(month => {
@@ -216,25 +185,8 @@ export function GymPage() {
             })}
           </div>
           <p className="mt-3 text-[11px] text-stone-500">Colored days have a saved check-in. The count includes gym visits, not Didn’t go.</p>
-        </section>
-
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Monthly gym trend">
-          <h2 className="text-[16px] font-semibold text-stone-900">Monthly gym trend</h2>
-          <p className="mt-1 text-[12px] text-stone-600">{monthChange === null ? 'Trend starts after two complete months.' : monthChange > 0 ? `Up ${monthChange} day${monthChange === 1 ? '' : 's'} from the previous complete month` : monthChange < 0 ? `Down ${-monthChange} day${monthChange === -1 ? '' : 's'} from the previous complete month` : 'No change from the previous complete month'}</p>
-          <div className="mt-3 overflow-x-auto">
-            <svg viewBox="0 0 600 145" className="h-36 min-w-[600px] w-full" role="img" aria-label="Line chart of gym days in each recording month">
-              <line x1="30" y1="108" x2="569" y2="108" stroke="#d6d3d1" />
-              {completeMonths.length > 1 && <polyline points={completePoints} fill="none" stroke="#1e3a5f" strokeWidth="2.5" strokeLinejoin="round" />}
-              {plottedMonths.map((month, index) => <g key={month.start}>
-                {month.state === 'current' && index > 0 && <line x1={30 + (index - 1) * 49} y1={108 - (plottedMonths[index - 1].attended / chartMax) * 78} x2={30 + index * 49} y2={108 - (month.attended / chartMax) * 78} stroke="#1e3a5f" strokeWidth="2" strokeDasharray="4 4" />}
-                <circle cx={30 + index * 49} cy={108 - (month.attended / chartMax) * 78} r="4" fill={month.state === 'current' ? '#b48a42' : '#1e3a5f'} />
-                <text x={30 + index * 49} y={100 - (month.attended / chartMax) * 78} textAnchor="middle" fontSize="10" fill="#1e3a5f">{month.attended}</text>
-              </g>)}
-              {months.map((month, index) => <text key={month.start} x={30 + index * 49} y="130" textAnchor="middle" fontSize="10" fill="#78716c">{parseLocalDate(month.start).toLocaleDateString('en-GB', { month: 'short' })}</text>)}
-            </svg>
           </div>
-          <p className="text-[11px] text-stone-500">Solid line: complete months. Dashed line: current month so far. Future months are not plotted.</p>
-        </section>
+        </details>
 
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Workout Plan">
           <h2 className="text-[16px] font-semibold text-stone-900">Workout Plan</h2>
@@ -259,16 +211,18 @@ export function GymPage() {
           </div>
         </section>
 
-        <GymWeeklyMetricsForm key={`${weekStart}-${weeklyMetrics[weekStart]?.bodyFatPct ?? ''}-${weeklyMetrics[weekStart]?.musclePct ?? ''}`} week={weekStart} metrics={weeklyMetrics[weekStart]} onSave={metrics => saveWeeklyMetrics(weekStart, metrics)} />
         {Object.keys(weeklyMetrics).length > 0 && (
-          <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-            <h2 className="text-[15px] font-semibold text-stone-900">Body check history</h2>
+          <details className="group bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Body check history">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+              <span className="text-[15px] font-semibold text-stone-900">Body check history</span>
+              <ChevronDown size={18} className="text-[#1e3a5f] transition-transform group-open:rotate-180" />
+            </summary>
             <div className="mt-2 divide-y divide-stone-100">
               {Object.entries(weeklyMetrics).sort(([a], [b]) => b.localeCompare(a)).slice(0, 8).map(([week, metrics]) => (
                 <p key={week} className="py-2 text-[12px] text-stone-600">{week} · Body fat {metrics.bodyFatPct}% · Muscle {metrics.musclePct}%</p>
               ))}
             </div>
-          </section>
+          </details>
         )}
 
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Gym year summary">
@@ -288,6 +242,7 @@ export function GymPage() {
           {(stats.full + stats.relax + stats.other > 0) && <p className="mt-3 border-t border-stone-100 pt-3 text-[12px] text-stone-500">Earlier records: {stats.full} Full · {stats.relax} Relax · {stats.other} Other. These count as gym days.</p>}
           <p className="mt-2 text-[12px] text-stone-400">Unrecorded days stay separate from Didn’t go entries.</p>
         </section>
+        <GymWeeklyMetricsForm key={`${weekStart}-${weeklyMetrics[weekStart]?.bodyFatPct ?? ''}-${weeklyMetrics[weekStart]?.musclePct ?? ''}`} week={weekStart} metrics={weeklyMetrics[weekStart]} onSave={metrics => saveWeeklyMetrics(weekStart, metrics)} />
       </div>
       {exerciseFormOpen && (
         <GymExerciseForm
