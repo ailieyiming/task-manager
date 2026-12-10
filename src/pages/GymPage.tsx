@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { formatDisplay, localToday, parseLocalDate } from '../lib/date'
+import { ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { formatDate, formatDisplay, localToday, parseLocalDate } from '../lib/date'
 import { canCheckIn, GYM_END, GYM_START, gymAttendancePercent, gymMonthlyStats, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
 import { useGymStore } from '../store/gym'
 import { refreshGymSync } from '../lib/gymSync'
@@ -54,6 +54,12 @@ export function GymPage() {
   const weekStart = gymWeekStart(selectedDate)
   const selectedWeekDates = gymWeekDates(selectedDate)
   const selectedIsOpen = canCheckIn(selectedDate, today)
+  const lastAvailableDate = today < GYM_END ? today : GYM_END
+  const shiftWeek = (offset: number) => {
+    const date = parseLocalDate(selectedDate)
+    const next = formatDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset * 7))
+    setSelectedDate(next < GYM_START ? GYM_START : next > lastAvailableDate ? lastAvailableDate : next)
+  }
 
   if (!hasHydrated) {
     return <div className="flex-1 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#1e3a5f] border-t-transparent rounded-full animate-spin" /></div>
@@ -73,11 +79,14 @@ export function GymPage() {
 
       <div className="px-4 py-4 space-y-4">
         <GymMonthlyTrend months={months} />
-        <section className="rounded-2xl bg-[#1e3a5f] px-5 py-4 text-white shadow-sm" aria-label="Gym days">
-          <p className="text-[22px] font-semibold">Gym days: {stats.attended}/{stats.elapsed} · {attendancePercent}%</p>
-        </section>
         <section id="weekly-check-in" className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Weekly Check-in">
-          <h2 className="text-[17px] font-semibold text-stone-900">Weekly Check-in</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[17px] font-semibold text-stone-900">Weekly Check-in</h2>
+            <div className="flex gap-1">
+              <button type="button" onClick={() => shiftWeek(-1)} disabled={selectedWeekDates[0] <= GYM_START} aria-label="Previous week" className="flex h-9 w-9 items-center justify-center rounded-full text-[#1e3a5f] disabled:opacity-25"><ChevronLeft size={18} /></button>
+              <button type="button" onClick={() => shiftWeek(1)} disabled={selectedWeekDates[6] >= lastAvailableDate} aria-label="Next week" className="flex h-9 w-9 items-center justify-center rounded-full text-[#1e3a5f] disabled:opacity-25"><ChevronRight size={18} /></button>
+            </div>
+          </div>
           <p className="text-[12px] text-stone-500 mt-1">{formatDisplay(selectedDate)}</p>
           <div className="grid grid-cols-7 gap-1 mt-3" aria-label="Select a day this week">
             {selectedWeekDates.map((date, index) => {
@@ -147,47 +156,6 @@ export function GymPage() {
               )}
             </> : <p className="mt-3 text-[13px] text-stone-500">Choose a visit type to add exercises.</p>}
         </details>
-        <details className="group bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="12-month calendar">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-            <span className="text-[16px] font-semibold text-stone-900">12-month calendar</span>
-            <ChevronDown size={18} className="text-[#1e3a5f] transition-transform group-open:rotate-180" />
-          </summary>
-          <div>
-          <p className="mt-1 text-[12px] text-stone-500">Each recording month runs from the 5th to the 4th. Tap a past day to check in.</p>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {months.map(month => {
-              const offset = (parseLocalDate(month.start).getDay() + 6) % 7
-              return (
-                <div key={month.start} className="min-w-0 rounded-xl border border-stone-200 p-2">
-                  <div className="mb-2 flex items-start justify-between gap-1">
-                    <div>
-                      <h3 className="text-[12px] font-semibold text-stone-900">{month.label}</h3>
-                      <p className="text-[10px] text-stone-500">5 {parseLocalDate(month.start).toLocaleDateString('en-GB', { month: 'short' })} – 4 {parseLocalDate(month.end).toLocaleDateString('en-GB', { month: 'short' })}</p>
-                    </div>
-                    <span className="shrink-0 text-[13px] font-semibold text-[#1e3a5f]" aria-label={`${month.attended} gym days`}>{month.attended}d</span>
-                  </div>
-                  <div className="grid grid-cols-7 gap-0.5 text-center">
-                    {weekdays.map(day => <span key={day} className="text-[9px] text-stone-400">{day[0]}</span>)}
-                    {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} />)}
-                    {month.dates.map(date => {
-                      const status = checkIns[date]
-                      const enabled = canCheckIn(date, today)
-                      return <button key={date} type="button" disabled={!enabled} onClick={() => { setSelectedDate(date); document.getElementById('weekly-check-in')?.scrollIntoView({ behavior: 'smooth' }) }}
-                        aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`} aria-pressed={selectedDate === date}
-                        className={`min-w-0 h-6 rounded text-[9px] ${selectedDate === date ? 'ring-2 ring-[#1e3a5f]' : ''} ${status ? `${statusColor(status)} ${status === 'missed' ? 'text-stone-800' : 'text-white'}` : 'bg-stone-50 text-stone-600'} ${enabled ? '' : 'opacity-30'}`}>
-                        {parseLocalDate(date).getDate()}
-                      </button>
-                    })}
-                  </div>
-                  {month.state === 'current' && <p className="mt-1 text-[10px] text-stone-400">In progress</p>}
-                </div>
-              )
-            })}
-          </div>
-          <p className="mt-3 text-[11px] text-stone-500">Colored days have a saved check-in. The count includes gym visits, not Didn’t go.</p>
-          </div>
-        </details>
-
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Workout Plan">
           <h2 className="text-[16px] font-semibold text-stone-900">Workout Plan</h2>
           <div className="mt-3 space-y-2">
