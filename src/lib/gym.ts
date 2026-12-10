@@ -3,6 +3,7 @@ import { formatDate, localToday, parseLocalDate } from './date'
 
 export const GYM_START = '2026-10-05'
 export const GYM_END = '2027-10-04'
+export const GYM_SESSION_ENTRY_ID = 'gym-session-entry'
 export const GYM_TOTAL_DAYS = differenceInCalendarDays(parseLocalDate(GYM_END), parseLocalDate(GYM_START)) + 1
 
 export type GymStatus = 'cardio' | 'muscle' | 'pilates' | 'swimming' | 'shower' | 'other' | 'full' | 'relax' | 'missed'
@@ -72,9 +73,17 @@ export function gymMonthlyStats(checkIns: GymCheckIns, today = localToday()) {
       label: start.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
       dates,
       attended: dates.filter(date => date <= today && isAttendedGymStatus(checkIns[date])).length,
+      elapsed: dates.filter(date => date <= today).length,
       state: today < startDate ? 'future' : today < endDate ? 'current' : 'complete',
     }
   })
+}
+
+export function gymWorkoutBrowseDates(workouts: GymWorkouts, selectedDate: string): string[] {
+  const loggedDates = Object.entries(workouts)
+    .filter(([date, exercises]) => date <= selectedDate && exercises.length > 0)
+    .map(([date]) => date)
+  return [...new Set([...loggedDates, selectedDate])].sort()
 }
 
 export function gymYearStats(checkIns: GymCheckIns, today = localToday()) {

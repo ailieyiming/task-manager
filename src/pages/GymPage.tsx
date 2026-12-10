@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { formatDate, formatDisplay, localToday, parseLocalDate } from '../lib/date'
-import { canCheckIn, GYM_END, GYM_START, gymAttendancePercent, gymMonthlyStats, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
+import { canCheckIn, GYM_END, GYM_SESSION_ENTRY_ID, GYM_START, gymMonthlyStats, gymWorkoutBrowseDates, gymYearStats, isAttendedGymStatus, type GymExercise, type GymStatus } from '../lib/gym'
 import { useGymStore } from '../store/gym'
 import { refreshGymSync } from '../lib/gymSync'
 import { GymExerciseForm } from '../components/gym/GymExerciseForm'
-import { GYM_SESSION_ENTRY_ID, GymSessionEntry } from '../components/gym/GymSessionEntry'
+import { GymSessionEntry } from '../components/gym/GymSessionEntry'
 import { GymMonthlyTrend } from '../components/gym/GymMonthlyTrend'
 import { GymWeeklyMetricsForm } from '../components/gym/GymWeeklyMetricsForm'
 import { GYM_CYCLE_ONE, gymWeekDates, gymWeekStart } from '../lib/gymPlan'
@@ -28,6 +28,7 @@ export function GymPage() {
   const [today, setToday] = useState(localToday)
   const initialDate = today < GYM_START ? GYM_START : today > GYM_END ? GYM_END : today
   const [selectedDate, setSelectedDate] = useState(initialDate)
+  const [viewWorkoutDate, setViewWorkoutDate] = useState<string | null>(null)
   const [exerciseFormOpen, setExerciseFormOpen] = useState(false)
   const [editingExercise, setEditingExercise] = useState<GymExercise | null>(null)
 
@@ -38,6 +39,7 @@ export function GymPage() {
       if (next !== today) {
         setToday(next)
         setSelectedDate(next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next)
+        setViewWorkoutDate(null)
       }
     }
     document.addEventListener('visibilitychange', refreshDate)
@@ -46,11 +48,16 @@ export function GymPage() {
 
   const stats = gymYearStats(checkIns, today)
   const months = gymMonthlyStats(checkIns, today)
-  const attendancePercent = gymAttendancePercent(stats.attended, stats.elapsed)
   const selectedStatus = checkIns[selectedDate]
   const selectedExercises = workouts[selectedDate] ?? []
   const sessionEntry = selectedExercises.find(exercise => exercise.id === GYM_SESSION_ENTRY_ID)
-  const listedExercises = selectedExercises.filter(exercise => exercise.id !== GYM_SESSION_ENTRY_ID)
+  const displayedWorkoutDate = viewWorkoutDate ?? selectedDate
+  const displayedSessionEntry = (workouts[displayedWorkoutDate] ?? []).find(exercise => exercise.id === GYM_SESSION_ENTRY_ID)
+  const listedExercises = (workouts[displayedWorkoutDate] ?? []).filter(exercise => exercise.id !== GYM_SESSION_ENTRY_ID)
+  const workoutDates = gymWorkoutBrowseDates(workouts, selectedDate)
+  const olderWorkoutDate = workoutDates.filter(date => date < displayedWorkoutDate).at(-1)
+  const newerWorkoutDate = workoutDates.find(date => date > displayedWorkoutDate)
+  const viewingSelectedDay = displayedWorkoutDate === selectedDate
   const weekStart = gymWeekStart(selectedDate)
   const selectedWeekDates = gymWeekDates(selectedDate)
   const selectedIsOpen = canCheckIn(selectedDate, today)
@@ -59,6 +66,7 @@ export function GymPage() {
     const date = parseLocalDate(selectedDate)
     const next = formatDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset * 7))
     setSelectedDate(next < GYM_START ? GYM_START : next > lastAvailableDate ? lastAvailableDate : next)
+    setViewWorkoutDate(null)
   }
 
   if (!hasHydrated) {
@@ -67,21 +75,21 @@ export function GymPage() {
 
   return (
     <div className="flex-1 overflow-y-auto bg-stone-50">
-      <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-stone-100 px-4 py-3 flex items-center justify-between">
+      <div className="sticky top-0 z-10 border-b border-[#dce6e9] bg-[#f7faf9]/95 px-5 py-3 backdrop-blur flex items-center justify-between">
         <div>
-          <p className="text-[13px] text-stone-400">5 Oct 2026 – 4 Oct 2027</p>
-          <h1 className="text-[18px] font-semibold text-stone-900">Gym</h1>
+          <p className="text-[10px] font-bold uppercase tracking-[0.19em] text-[#5b7a84]">Your training journal</p>
+          <div className="mt-0.5 flex items-baseline gap-2"><h1 className="text-[25px] font-bold tracking-tight text-[#1e3a5f]">Gym</h1><span className="text-[11px] text-stone-500">5 Oct 2026 – 4 Oct 2027</span></div>
         </div>
-        <button onClick={() => { const next = localToday(); const selected = next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next; setToday(next); setSelectedDate(selected); void refreshGymSync() }} aria-label="Refresh date and gym records" className="w-10 h-10 flex items-center justify-center rounded-full text-[#1e3a5f] hover:bg-stone-100">
+        <button onClick={() => { const next = localToday(); const selected = next < GYM_START ? GYM_START : next > GYM_END ? GYM_END : next; setToday(next); setSelectedDate(selected); setViewWorkoutDate(null); void refreshGymSync() }} aria-label="Refresh date and gym records" className="w-10 h-10 flex items-center justify-center rounded-full bg-white text-[#1e3a5f] shadow-sm hover:bg-[#e9f0f1]">
           <RefreshCw size={18} />
         </button>
       </div>
 
       <div className="px-4 py-4 space-y-4">
-        <GymMonthlyTrend months={months} />
+        <GymMonthlyTrend months={months} attended={stats.attended} elapsed={stats.elapsed} />
         <section id="weekly-check-in" className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Weekly Check-in">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[17px] font-semibold text-stone-900">Weekly Check-in</h2>
+            <h2 className="text-[18px] font-semibold tracking-tight text-[#1e3a5f]">Weekly Check-in</h2>
             <div className="flex gap-1">
               <button type="button" onClick={() => shiftWeek(-1)} disabled={selectedWeekDates[0] <= GYM_START} aria-label="Previous week" className="flex h-9 w-9 items-center justify-center rounded-full text-[#1e3a5f] disabled:opacity-25"><ChevronLeft size={18} /></button>
               <button type="button" onClick={() => shiftWeek(1)} disabled={selectedWeekDates[6] >= lastAvailableDate} aria-label="Next week" className="flex h-9 w-9 items-center justify-center rounded-full text-[#1e3a5f] disabled:opacity-25"><ChevronRight size={18} /></button>
@@ -93,7 +101,7 @@ export function GymPage() {
               const status = checkIns[date]
               const enabled = canCheckIn(date, today)
               return (
-                <button key={date} type="button" disabled={!enabled} onClick={() => setSelectedDate(date)} aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`} aria-pressed={selectedDate === date}
+                <button key={date} type="button" disabled={!enabled} onClick={() => { setSelectedDate(date); setViewWorkoutDate(null) }} aria-label={`${formatDisplay(date)}: ${statusLabel(status)}`} aria-pressed={selectedDate === date}
                   className={`min-h-12 rounded-lg border text-center ${selectedDate === date ? 'border-[#1e3a5f] bg-[#edf2f5]' : 'border-stone-100 bg-stone-50'} ${enabled ? '' : 'opacity-30'}`}>
                   <span className="block text-[10px] text-stone-500">{weekdays[index]}</span>
                   <span className="block text-[13px] font-semibold text-stone-900">{parseLocalDate(date).getDate()}</span>
@@ -129,13 +137,18 @@ export function GymPage() {
             <summary className="flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
               <span>
                 <span className="block text-[16px] font-semibold text-stone-900">What you did</span>
-                <span className="block text-[12px] text-stone-500">{listedExercises.length} exercise{listedExercises.length === 1 ? '' : 's'} · {formatDisplay(selectedDate)}</span>
+                <span className="block text-[12px] text-stone-500">{listedExercises.length} exercise{listedExercises.length === 1 ? '' : 's'} · {formatDisplay(displayedWorkoutDate)}</span>
               </span>
               <ChevronDown size={18} className="text-[#1e3a5f] transition-transform group-open:rotate-180" />
             </summary>
-            {selectedIsOpen && isAttendedGymStatus(selectedStatus) ? <>
-              <button type="button" onClick={() => { setEditingExercise(null); setExerciseFormOpen(true) }} className="mt-3 min-h-10 flex items-center gap-1 rounded-xl bg-[#1e3a5f] px-3 text-[13px] font-medium text-white"><Plus size={16} /> Add exercise</button>
-              {listedExercises.length === 0 ? <p className="mt-3 text-[13px] text-stone-500">Add what you did. You can edit it later.</p> : (
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-2 py-1.5">
+              <button type="button" disabled={!olderWorkoutDate} onClick={() => setViewWorkoutDate(olderWorkoutDate ?? null)} aria-label="Previous workout" className="flex min-h-9 items-center gap-1 text-[12px] font-medium text-[#1e3a5f] disabled:opacity-30"><ChevronLeft size={16} /> Previous</button>
+              <span className="text-center text-[11px] font-medium text-stone-600">{formatDisplay(displayedWorkoutDate)}</span>
+              <button type="button" disabled={!newerWorkoutDate} onClick={() => setViewWorkoutDate(newerWorkoutDate === selectedDate ? null : newerWorkoutDate ?? null)} aria-label="Next workout" className="flex min-h-9 items-center gap-1 text-[12px] font-medium text-[#1e3a5f] disabled:opacity-30">Next <ChevronRight size={16} /></button>
+            </div>
+            {displayedSessionEntry && <p className="mt-3 rounded-xl bg-[#edf2f5] px-3 py-2 text-[12px] text-[#1e3a5f]">{displayedSessionEntry.name === 'Session note' ? '' : displayedSessionEntry.name}{displayedSessionEntry.note ? `${displayedSessionEntry.name === 'Session note' ? '' : ' · '}${displayedSessionEntry.note}` : ''}</p>}
+            {viewingSelectedDay && selectedIsOpen && isAttendedGymStatus(selectedStatus) && <button type="button" onClick={() => { setEditingExercise(null); setExerciseFormOpen(true) }} className="mt-3 min-h-10 flex items-center gap-1 rounded-xl bg-[#1e3a5f] px-3 text-[13px] font-medium text-white"><Plus size={16} /> Add exercise</button>}
+              {listedExercises.length === 0 && !displayedSessionEntry ? <p className="mt-3 text-[13px] text-stone-500">No exercises saved for this day. Use Previous to see your last session.</p> : listedExercises.length > 0 && (
               <div className="mt-3 divide-y divide-stone-100">
                 {listedExercises.map(exercise => (
                   <div key={exercise.id} className="flex items-start gap-2 py-3">
@@ -148,17 +161,23 @@ export function GymPage() {
                       )}
                       {exercise.note && <p className="text-[12px] text-stone-500 mt-1 whitespace-pre-wrap break-words">{exercise.note}</p>}
                     </div>
-                    <button type="button" onClick={() => { setEditingExercise(exercise); setExerciseFormOpen(true) }} aria-label={`Edit ${exercise.name}`} className="w-9 h-9 flex-shrink-0 flex items-center justify-center text-stone-500"><Pencil size={16} /></button>
-                    <button type="button" onClick={() => { if (confirm(`Remove ${exercise.name}?`)) deleteExercise(selectedDate, exercise.id) }} aria-label={`Remove ${exercise.name}`} className="w-9 h-9 flex-shrink-0 flex items-center justify-center text-stone-400"><Trash2 size={16} /></button>
+                    {viewingSelectedDay && <button type="button" onClick={() => { setEditingExercise(exercise); setExerciseFormOpen(true) }} aria-label={`Edit ${exercise.name}`} className="w-9 h-9 flex-shrink-0 flex items-center justify-center text-stone-500"><Pencil size={16} /></button>}
+                    {viewingSelectedDay && <button type="button" onClick={() => { if (confirm(`Remove ${exercise.name}?`)) deleteExercise(selectedDate, exercise.id) }} aria-label={`Remove ${exercise.name}`} className="w-9 h-9 flex-shrink-0 flex items-center justify-center text-stone-400"><Trash2 size={16} /></button>}
                   </div>
                 ))}
               </div>
               )}
-            </> : <p className="mt-3 text-[13px] text-stone-500">Choose a visit type to add exercises.</p>}
         </details>
         <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Workout Plan">
           <h2 className="text-[16px] font-semibold text-stone-900">Workout Plan</h2>
           <div className="mt-3 space-y-2">
+            <details className="rounded-xl border border-stone-200 px-3 py-2">
+              <summary className="cursor-pointer text-[13px] font-medium text-stone-900">Monthly plan · Dec–Jun</summary>
+              <div className="mt-2 space-y-3 text-[12px] text-stone-600">
+                <div><p className="font-semibold text-[#1e3a5f]">Dec 2026 – Feb 2027 · Fat loss + posture</p><p>Focus on Pilates & yoga and cardio. Keep strength work in the routine for glutes, legs, back, and shoulders.</p></div>
+                <div><p className="font-semibold text-[#1e3a5f]">Mar – Jun 2027 · Muscle gain</p><p>Focus on progressive strength work for glutes, legs, back, and shoulders. Keep Pilates and cardio as support.</p></div>
+              </div>
+            </details>
             <details className="rounded-xl border border-stone-200 px-3 py-2">
               <summary className="cursor-pointer text-[13px] font-medium text-stone-900">Glutes + legs · warm-up, lifts, core</summary>
               <div className="mt-2 space-y-2 text-[12px] text-stone-600">
@@ -193,23 +212,6 @@ export function GymPage() {
           </details>
         )}
 
-        <section className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm" aria-label="Gym year summary">
-          <div className="flex items-center gap-2"><Dumbbell size={16} className="text-[#1e3a5f]" /><h2 className="text-[16px] font-semibold text-stone-900">Year summary</h2></div>
-          <p className="mt-2 text-[13px] text-stone-600">{stats.attended} gym days out of {stats.elapsed} elapsed days</p>
-          <div className="h-2 bg-stone-100 rounded-full mt-3 overflow-hidden" role="progressbar" aria-label="Gym days out of elapsed days" aria-valuemin={0} aria-valuemax={stats.elapsed || 1} aria-valuenow={stats.attended}>
-            <div className="h-full bg-[#1e3a5f] rounded-full" style={{ width: `${attendancePercent}%` }} />
-          </div>
-          <div className="grid grid-cols-3 gap-2 mt-4 text-center">
-            <div><p className="text-[20px] font-semibold text-[#b48a42]">{stats.cardio}</p><p className="text-[12px] text-stone-500">Cardio</p></div>
-            <div><p className="text-[20px] font-semibold text-[#1a4731]">{stats.muscle}</p><p className="text-[12px] text-stone-500">Muscle</p></div>
-            <div><p className="text-[20px] font-semibold text-[#1e3a5f]">{stats.pilates}</p><p className="text-[12px] text-stone-500">Pilates & yoga</p></div>
-            <div><p className="text-[20px] font-semibold text-cyan-700">{stats.swimming}</p><p className="text-[12px] text-stone-500">Swimming</p></div>
-            <div><p className="text-[20px] font-semibold text-slate-600">{stats.shower}</p><p className="text-[12px] text-stone-500">Shower</p></div>
-            <div><p className="text-[20px] font-semibold text-stone-500">{stats.missed}</p><p className="text-[12px] text-stone-500">Didn’t go</p></div>
-          </div>
-          {(stats.full + stats.relax + stats.other > 0) && <p className="mt-3 border-t border-stone-100 pt-3 text-[12px] text-stone-500">Earlier records: {stats.full} Full · {stats.relax} Relax · {stats.other} Other. These count as gym days.</p>}
-          <p className="mt-2 text-[12px] text-stone-400">Unrecorded days stay separate from Didn’t go entries.</p>
-        </section>
         <GymWeeklyMetricsForm key={`${weekStart}-${weeklyMetrics[weekStart]?.bodyFatPct ?? ''}-${weeklyMetrics[weekStart]?.musclePct ?? ''}`} week={weekStart} metrics={weeklyMetrics[weekStart]} onSave={metrics => saveWeeklyMetrics(weekStart, metrics)} />
       </div>
       {exerciseFormOpen && (

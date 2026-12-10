@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { canCheckIn, GYM_TOTAL_DAYS, gymAttendancePercent, gymMonthlyStats, gymYearStats, isGymStatus } from '../src/lib/gym'
+import { canCheckIn, GYM_TOTAL_DAYS, gymAttendancePercent, gymMonthlyStats, gymWorkoutBrowseDates, gymYearStats, isGymStatus } from '../src/lib/gym'
 
 describe('gym year', () => {
   it('covers exactly one year from 5 Oct 2026 through 4 Oct 2027', () => {
@@ -70,8 +70,21 @@ describe('gym year', () => {
     expect(months[0].end).toBe('2026-11-04')
     expect(months[11].end).toBe('2027-10-04')
     expect(months.map(month => month.attended).slice(0, 3)).toEqual([1, 1, 1])
+    expect(months[0].elapsed).toBe(months[0].dates.length)
+    expect(months[2].elapsed).toBe(6)
+    expect(months[3].elapsed).toBe(0)
     expect(months[11].attended).toBe(0)
     expect(months.map(month => month.state).slice(0, 4)).toEqual(['complete', 'complete', 'current', 'future'])
+  })
+
+  it('browses earlier workout notes and exercises without future records', () => {
+    const dates = gymWorkoutBrowseDates({
+      '2026-10-07': [{ id: 'gym-session-entry', name: 'Glutes + legs' }],
+      '2026-10-09': [],
+      '2026-10-12': [{ id: 'row', name: 'Row', weightKg: 12.5 }],
+      '2026-10-20': [{ id: 'press', name: 'Press' }],
+    }, '2026-10-15')
+    expect(dates).toEqual(['2026-10-07', '2026-10-12', '2026-10-15'])
   })
 })
 

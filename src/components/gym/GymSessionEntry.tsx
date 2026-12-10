@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { type GymExercise } from '../../lib/gym'
+import { GYM_SESSION_ENTRY_ID, type GymExercise } from '../../lib/gym'
 
-export const GYM_SESSION_ENTRY_ID = 'gym-session-entry'
 type Focus = 'Glutes + legs' | 'Back + shoulders' | ''
 
 interface Props {
