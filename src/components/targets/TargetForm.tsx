@@ -3,6 +3,7 @@ import type { Target } from '../../store/types'
 import { useTargetsStore } from '../../store/targets'
 import { localToday } from '../../lib/date'
 import { INITIAL_ASSET_PERCENT, isAssetTarget } from '../../lib/assets'
+import { isBodyFatTarget } from '../../lib/bodyFat'
 import { BottomSheet } from '../layout/BottomSheet'
 
 interface Props {
@@ -15,16 +16,18 @@ export function TargetForm({ target, onClose }: Props) {
   const [title, setTitle] = useState(target?.title ?? '')
   const [deadline, setDeadline] = useState(target?.deadline ?? '')
   const [description, setDescription] = useState(target?.description ?? '')
-  const [assetMode, setAssetMode] = useState(target ? isAssetTarget(target) : false)
+  const [kind, setKind] = useState<Target['kind']>(target && isAssetTarget(target) ? 'assets' : target && isBodyFatTarget(target) ? 'body-fat' : 'countdown')
+  const [bodyFatProgress, setBodyFatProgress] = useState(String(target?.bodyFatProgressPercent ?? 0))
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !deadline) return
+    const progress = Number(bodyFatProgress)
+    if (!title.trim() || !deadline || (kind === 'body-fat' && (bodyFatProgress.trim() === '' || !Number.isFinite(progress) || progress < 0 || progress > 100))) return
 
     if (target) {
-      updateTarget(target.id, { title: title.trim(), deadline, description: description || undefined, kind: assetMode ? 'assets' : 'countdown', ...(assetMode && target.assetProgressPercent === undefined ? { assetProgressPercent: INITIAL_ASSET_PERCENT } : {}) })
+      updateTarget(target.id, { title: title.trim(), deadline, description: description || undefined, kind, ...(kind === 'assets' && target.assetProgressPercent === undefined ? { assetProgressPercent: INITIAL_ASSET_PERCENT } : {}), ...(kind === 'body-fat' ? { bodyFatProgressPercent: progress } : {}) })
     } else {
-      addTarget({ title: title.trim(), deadline, description: description || undefined, kind: assetMode ? 'assets' : 'countdown', ...(assetMode ? { assetProgressPercent: INITIAL_ASSET_PERCENT } : {}) })
+      addTarget({ title: title.trim(), deadline, description: description || undefined, kind, ...(kind === 'assets' ? { assetProgressPercent: INITIAL_ASSET_PERCENT } : {}), ...(kind === 'body-fat' ? { bodyFatProgressPercent: progress } : {}) })
     }
     onClose()
   }
@@ -67,10 +70,17 @@ export function TargetForm({ target, onClose }: Props) {
           />
         </div>
 
-        <label className="flex items-center gap-3 rounded-xl border border-stone-200 p-3 text-[13px] text-stone-700">
-          <input type="checkbox" checked={assetMode} onChange={event => setAssetMode(event.target.checked)} className="h-5 w-5 accent-[#1e3a5f]" />
-          Track this as an asset goal (S$2.3m)
+        <label className="block text-[13px] font-medium text-stone-600">Progress type
+          <select value={kind} onChange={event => setKind(event.target.value as Target['kind'])} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-[15px] text-stone-800">
+            <option value="countdown">Time to deadline</option>
+            <option value="assets">Asset goal (S$2.3m)</option>
+            <option value="body-fat">Body fat progress</option>
+          </select>
         </label>
+
+        {kind === 'body-fat' && <label className="block text-[13px] font-medium text-stone-600">Progress (%)
+          <input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={bodyFatProgress} onChange={event => setBodyFatProgress(event.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-[15px]" required />
+        </label>}
 
         <button
           type="submit"
