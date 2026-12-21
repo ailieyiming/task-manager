@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Target } from '../../store/types'
 import { useTargetsStore } from '../../store/targets'
 import { localToday } from '../../lib/date'
+import { INITIAL_ASSET_PERCENT, isAssetTarget } from '../../lib/assets'
 import { BottomSheet } from '../layout/BottomSheet'
 
 interface Props {
@@ -14,15 +15,16 @@ export function TargetForm({ target, onClose }: Props) {
   const [title, setTitle] = useState(target?.title ?? '')
   const [deadline, setDeadline] = useState(target?.deadline ?? '')
   const [description, setDescription] = useState(target?.description ?? '')
+  const [assetMode, setAssetMode] = useState(target ? isAssetTarget(target) : false)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !deadline) return
 
     if (target) {
-      updateTarget(target.id, { title: title.trim(), deadline, description: description || undefined })
+      updateTarget(target.id, { title: title.trim(), deadline, description: description || undefined, kind: assetMode ? 'assets' : 'countdown', ...(assetMode && target.assetProgressPercent === undefined ? { assetProgressPercent: INITIAL_ASSET_PERCENT } : {}) })
     } else {
-      addTarget({ title: title.trim(), deadline, description: description || undefined })
+      addTarget({ title: title.trim(), deadline, description: description || undefined, kind: assetMode ? 'assets' : 'countdown', ...(assetMode ? { assetProgressPercent: INITIAL_ASSET_PERCENT } : {}) })
     }
     onClose()
   }
@@ -64,6 +66,11 @@ export function TargetForm({ target, onClose }: Props) {
             className="w-full border border-stone-200 rounded-xl px-3 py-2.5 text-[15px] outline-none focus:border-[#1e3a5f] resize-none"
           />
         </div>
+
+        <label className="flex items-center gap-3 rounded-xl border border-stone-200 p-3 text-[13px] text-stone-700">
+          <input type="checkbox" checked={assetMode} onChange={event => setAssetMode(event.target.checked)} className="h-5 w-5 accent-[#1e3a5f]" />
+          Track this as an asset goal (S$2.3m)
+        </label>
 
         <button
           type="submit"

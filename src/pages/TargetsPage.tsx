@@ -14,13 +14,16 @@ import { useTargetsStore } from '../store/targets'
 import { useTasksStore } from '../store/tasks'
 import { TargetCard } from '../components/targets/TargetCard'
 import { TargetForm } from '../components/targets/TargetForm'
+import { AssetForm } from '../components/targets/AssetForm'
 import type { Target } from '../store/types'
+import { isAssetTarget } from '../lib/assets'
 
 export function TargetsPage() {
   const { targets, orderedTargetIds, reorderTargets, deleteTarget, hasHydrated } = useTargetsStore()
   const { updateTask, tasks } = useTasksStore()
   const [showForm, setShowForm] = useState(false)
   const [editingTarget, setEditingTarget] = useState<Target | null>(null)
+  const [assetTarget, setAssetTarget] = useState<Target | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Target | null>(null)
   const [deleteLinkedTasks, setDeleteLinkedTasks] = useState(false)
 
@@ -114,6 +117,7 @@ export function TargetsPage() {
                   target={target}
                   onEdit={(t) => { setEditingTarget(t); setShowForm(true) }}
                   onDelete={(t) => setPendingDelete(t)}
+                  onUpdateAssets={(t) => setAssetTarget(t)}
                 />
               ))}
             </SortableContext>
@@ -127,12 +131,13 @@ export function TargetsPage() {
           onClose={() => { setShowForm(false); setEditingTarget(null) }}
         />
       )}
+      {assetTarget && <AssetForm target={assetTarget} onClose={() => setAssetTarget(null)} />}
 
       {/* Delete confirmation */}
       {pendingDelete && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center px-4">
           <div className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-xl">
-            <h3 className="text-[17px] font-semibold text-stone-900 mb-2">Delete "{pendingDelete.title}"?</h3>
+            <h3 className="text-[17px] font-semibold text-stone-900 mb-2">Delete "{isAssetTarget(pendingDelete) ? 'Asset goal' : pendingDelete.title}"?</h3>
             {tasks.filter(t => t.targetId === pendingDelete.id).length > 0 && (
               <label className="flex items-center gap-3 py-3 border-y border-stone-100 my-3 cursor-pointer">
                 <input

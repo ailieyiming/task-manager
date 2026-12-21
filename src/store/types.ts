@@ -28,4 +28,6 @@ export interface Target {
   deadline: string        // YYYY-MM-DD
   description?: string
   createdAt: string
+  kind?: 'countdown' | 'assets'
+  assetProgressPercent?: number
 }
